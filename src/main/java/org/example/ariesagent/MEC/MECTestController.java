@@ -2,6 +2,7 @@ package org.example.ariesagent.MEC;
 
 import lombok.extern.slf4j.Slf4j;
 import org.example.ariesagent.common.LogCollector;
+import org.example.ariesagent.common.OrchestratorService;
 import org.example.ariesagent.common.SmbClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -27,6 +29,9 @@ public class MECTestController {
 
     @Autowired
     private SimpMessagingTemplate brokerMessagingTemplate;
+
+    @Autowired
+    private OrchestratorService orchestratorService;
 
     @Value("${mec.smb.user}")
     private String smbUser;
@@ -108,7 +113,7 @@ public class MECTestController {
                         Instant endInstant = Instant.now();
 
                         // on fit la différence en secondes
-                        long secondsDifference = ChronoUnit.SECONDS.between(launhInstant, endInstant);
+                        int secondsDifference = (int) ChronoUnit.SECONDS.between(launhInstant, endInstant);
 
 
                         log.info("Nouveau fichier détecté : {}", filename);
@@ -117,10 +122,13 @@ public class MECTestController {
                         brokerMessagingTemplate.convertAndSend("/topic/status/" + sessionId,
                                 "file_retrievable"
                         );
-                        // Notifier qu'un fichier est récupérable
-                        brokerMessagingTemplate.convertAndSend("/topic/file/" + sessionId, Map.of("filename",
-                                filename, "duration", secondsDifference).toString()
-                        );
+
+                        Map<String, String> ODatas = new HashMap<>();
+                        ODatas.put("filename", filename);
+                        ODatas.put("duration", String.valueOf(secondsDifference));
+
+                        // Allez hop on expédie les données.
+                        orchestratorService.sendDatasToOrchestrator("/result/" + sessionId, ODatas);
 
                         // Arrêter le LogCollector
                         logCollector.stop();
